@@ -6,6 +6,7 @@ import { MapPin, Bell, Plus, Compass, ArrowUpRight } from 'lucide-react'
 import PlanCard from './PlanCard.jsx'
 import ActivityIcon from './ActivityIcon.jsx'
 import Avatar from './Avatar.jsx'
+import { recommendPlans } from '../recommend.js'
 
 
 
@@ -16,7 +17,6 @@ const DISTANCES = [
   { label: "15 km", value: 15 },
   { label: "50 km", value: 50 },
 ]
-
 
 function Chip({ label, active, onClick }) {
   return (
@@ -31,7 +31,7 @@ function Chip({ label, active, onClick }) {
   )
 }
 
-function HomeScreen({ plans, users, onOpenPlan, currentUserId, unreadCount, onOpenNotifications, onCreatePlan }) {
+function HomeScreen({ plans, users, friendships = [], onOpenPlan, currentUserId, unreadCount, onOpenNotifications, onCreatePlan }) {
   const [activeFilter, setActiveFilter]     = useState("All")
   const [maxDistance, setMaxDistance]       = useState(null)
   const [userLocation, setUserLocation]     = useState(null)
@@ -56,6 +56,9 @@ function HomeScreen({ plans, users, onOpenPlan, currentUserId, unreadCount, onOp
       : null,
   }))
 
+  const suggestions = recommendPlans({ plans: plansWithDistance, users, currentUserId, friendships })
+  const showSuggestions = activeFilter === "All" && !maxDistance && suggestions.length > 0
+
   let filtered = activeFilter === "All" ? plansWithDistance : plansWithDistance.filter(p => p.type === activeFilter)
 
   if (maxDistance && userLocation) {
@@ -67,6 +70,35 @@ function HomeScreen({ plans, users, onOpenPlan, currentUserId, unreadCount, onOp
       if (b.distance === null) return -1
       return a.distance - b.distance
     })
+  }
+
+    const renderPlan = (plan, reason) => {
+    const creator = getUserById(plan.creatorId)
+    return (
+      <div
+        key={plan.id}
+        role="button"
+        tabIndex={0}
+        aria-label={`Open ${plan.title}`}
+        className="plan-link"
+        onClick={() => onOpenPlan(plan)}
+        onKeyDown={event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            onOpenPlan(plan)
+          }
+        }}
+      >
+        <PlanCard
+          plan={plan}
+          creatorName={creator?.name || "Unknown"}
+          creatorAvatar={creator?.avatarUrl}
+          distance={plan.distance}
+          creatorRating={getRatingStats(creator?.ratings)}
+          reason={reason}
+        />
+      </div>
+    )
   }
 
   return (
@@ -89,6 +121,14 @@ function HomeScreen({ plans, users, onOpenPlan, currentUserId, unreadCount, onOp
         <div><h2>Good plans. Great company.</h2><p>A coffee break, a weekend out, or something spontaneous. Find your people, one plan at a time.</p></div>
         <button type="button" onClick={onCreatePlan} className="primary-button tap"><Plus size={17} />Create a plan<ArrowUpRight size={17} /></button>
       </div>
+            {showSuggestions && (
+        <div className="suggestions">
+          <div className="discovery-controls"><h2>For you</h2></div>
+          <div className="plan-grid">     
+            {suggestions.map(({ plan, reason }) => renderPlan(plan, reason))}
+          </div>
+        </div>
+      )}
       <div className="discovery-controls">
         <h2>Find your next hangout</h2>
         {locationStatus === 'idle' && <button type="button" onClick={requestLocation} className="location-control tap"><MapPin size={15} />Near me</button>}
@@ -110,7 +150,7 @@ function HomeScreen({ plans, users, onOpenPlan, currentUserId, unreadCount, onOp
         </div>
       )}
       <p className="results-count" aria-live="polite">{filtered.length} plan{filtered.length !== 1 ? 's' : ''} to explore</p>
-      <div className="plan-grid">
+            <div className="plan-grid">
         {filtered.length === 0 ? (
           <div className="empty-state">
             <Compass size={36} strokeWidth={1.5} />
@@ -118,33 +158,7 @@ function HomeScreen({ plans, users, onOpenPlan, currentUserId, unreadCount, onOp
             <p>Try another filter, or get the crew together with a plan of your own.</p>
             <button type="button" onClick={onCreatePlan} className="primary-button"><Plus size={17} />Create a plan</button>
           </div>
-        ) : filtered.map(plan => {
-          const creator = getUserById(plan.creatorId)
-          return (
-            <div
-              key={plan.id}
-              role="button"
-              tabIndex={0}
-              aria-label={`Open ${plan.title}`}
-              className="plan-link"
-              onClick={() => onOpenPlan(plan)}
-              onKeyDown={event => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault()
-                  onOpenPlan(plan)
-                }
-              }}
-            >
-              <PlanCard
-                plan={plan}
-                creatorName={creator?.name || "Unknown"}
-                creatorAvatar={creator?.avatarUrl}
-                distance={plan.distance}
-                creatorRating={getRatingStats(creator?.ratings)}
-              />
-            </div>
-          )
-        })}
+        ) : filtered.map(plan => renderPlan(plan))}
       </div>
     </section>
   )

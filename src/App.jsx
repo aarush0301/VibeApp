@@ -345,7 +345,7 @@ const handleDeleteItineraryItem = async (itemId) => {
 
     await loadData()
   }
-  
+
   const handleCreatePlan = async (formData) => {
     const newPlanId = "PLAN-" + Date.now()
 
@@ -446,6 +446,7 @@ const handleDeleteItineraryItem = async (itemId) => {
             unreadCount={notifications.filter(n => !n.read).length}
             onOpenNotifications={() => setShowNotifications(true)}
             onCreatePlan={() => setShowCreateModal(true)}
+            friendships={friendships}
           />
         }
         {screen === "myplans" &&
