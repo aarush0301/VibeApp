@@ -7,6 +7,7 @@ import RateModal from './RateModal.jsx'
 import CancelPlanModal from './CancelPlanModal.jsx'
 import './AIChatPanel.css'
 import Avatar from './Avatar.jsx'
+import InvitePicker from './InvitePicker.jsx'
 
 const AIChatPanel = lazy(() => import('./AIChatPanel.jsx'))
 
@@ -19,7 +20,7 @@ function PlanDetailScreen({
   onAcceptRequest, onDeclineRequest,
   onRateHost, onToggleEditor,
   onUpdateItineraryItem, onDeleteItineraryItem,
-  onCancelPlan, onOpenProfile,
+  onCancelPlan, onOpenProfile, friends = [], invites = [], onSendInvites, onWithdrawInvite, myInvite, onRespondToInvite,
 }) {
   const [activeTab, setActiveTab]             = useState("info")
   const [newItemTime, setNewItemTime]         = useState("")
@@ -34,6 +35,10 @@ function PlanDetailScreen({
   const [showAI, setShowAI]                   = useState(true)
   const [showRate, setShowRate]               = useState(false)
   const [showCancel, setShowCancel]           = useState(false)
+  const [showInvite, setShowInvite]           = useState(false)
+  const [inviteSel, setInviteSel]             = useState([])
+  const [sending, setSending]                 = useState(false)
+  const [responding, setResponding]           = useState(false)
 
   const chatListRef = useRef(null)
   const aiToggleRef = useRef(null)
@@ -55,6 +60,22 @@ function PlanDetailScreen({
   const isCreator    = plan.creatorId === currentUserId
   const spotsLeft    = plan.maxMembers - plan.memberIds.length
   const config       = TYPE_CONFIG[plan.type] || TYPE_CONFIG.Other
+  const invitedIds        = new Set(invites.map(i => i.invitee_id))
+  const inviteableFriends = friends.filter(f => !plan.memberIds.includes(f.id) && !invitedIds.has(f.id))
+  const shownInvites      = invites.filter(i => i.status !== 'accepted')
+
+  const sendInvites = async () => {
+    setSending(true)
+    const ok = await onSendInvites(plan.id, inviteSel)
+    setSending(false)
+    if (ok) { setInviteSel([]); setShowInvite(false) }
+  }
+
+  const respondToInvite = async accept => {
+    setResponding(true)
+    await onRespondToInvite(myInvite.id, accept)
+    setResponding(false)
+  }
 
   const host      = getUserById(plan.creatorId)
   const hostStats = getRatingStats(host.ratings)
@@ -269,7 +290,21 @@ function PlanDetailScreen({
               </div>
             )}
 
-            {!isMember && !hasRequested && !isCreator && spotsLeft > 0 && (
+              {myInvite && !isMember && (
+              <div style={styles.infoBox(T.lavender, T.purple)}>
+                {getUserById(myInvite.inviter_id).name} invited you to this plan
+                <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+                  <button type="button" className="primary-button tap" disabled={responding || spotsLeft <= 0} onClick={() => respondToInvite(true)}>
+                    {spotsLeft <= 0 ? "Plan is full" : "Accept invitation"}
+                  </button>
+                  <button type="button" className="secondary-button tap" disabled={responding} onClick={() => respondToInvite(false)}>
+                    Decline
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {!isMember && !hasRequested && !myInvite && !isCreator && spotsLeft > 0 && (
               <button onClick={() => onJoinRequest(plan.id)} className="tap" style={styles.joinBtn}>Request to join</button>
             )}
 
@@ -363,6 +398,56 @@ function PlanDetailScreen({
                         <button onClick={() => onAcceptRequest(plan.id, uid)} className="tap" style={styles.acceptBtn}>Accept</button>
                         <button onClick={() => onDeclineRequest(plan.id, uid)} className="tap" style={styles.declineBtn}>Decline</button>
                       </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+                        {isCreator && (
+              <div style={{ marginTop: 24 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                  <p style={{ ...styles.cardLabel, marginBottom: 0 }}>
+                    Invitations{shownInvites.length > 0 ? ` (${shownInvites.length})` : ""}
+                  </p>
+                  {inviteableFriends.length > 0 && spotsLeft > 0 && (
+                    <button type="button" className="secondary-button tap" onClick={() => setShowInvite(s => !s)}>
+                      {showInvite ? "Close" : "Invite friends"}
+                    </button>
+                  )}
+                </div>
+
+                {showInvite && (
+                  <div style={{ marginBottom: 14 }}>
+                    <InvitePicker friends={inviteableFriends} selectedIds={inviteSel} onChange={setInviteSel} />
+                    <button type="button" className="primary-button tap" disabled={sending || inviteSel.length === 0} onClick={sendInvites}>
+                      {sending ? "Sending..." : `Send ${inviteSel.length || ""} invitation${inviteSel.length === 1 ? "" : "s"}`}
+                    </button>
+                  </div>
+                )}
+
+                {shownInvites.length === 0 && !showInvite && (
+                  <p style={{ fontSize: 13, color: T.textMut }}>
+                    {friends.length === 0 ? "Add friends from your profile to invite them." : "No invitations sent yet."}
+                  </p>
+                )}
+
+                {shownInvites.map(inv => {
+                  const u = getUserById(inv.invitee_id)
+                  return (
+                    <div key={inv.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 0" }}>
+                      <Avatar url={u.avatarUrl} {...profileTrigger(inv.invitee_id)} style={{ ...styles.memberAvatar, background: getAvatarColor(u.name), cursor: "pointer" }}>
+                        {initialsOf(u.name)}
+                      </Avatar>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 14, fontWeight: "700", color: T.text }}>{u.name}</div>
+                        <div style={{ fontSize: 12, color: inv.status === "declined" ? T.orange : T.textMut }}>
+                          {inv.status === "declined" ? "Declined" : "Waiting for reply"}
+                        </div>
+                      </div>
+                      <button type="button" className="tap" onClick={() => onWithdrawInvite(inv.id)}
+                        style={{ background: "none", border: "none", color: T.textMut, fontSize: 12, fontWeight: "700", fontFamily: "inherit" }}>
+                        {inv.status === "declined" ? "Remove" : "Withdraw"}
+                      </button>
                     </div>
                   )
                 })}

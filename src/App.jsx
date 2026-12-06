@@ -9,7 +9,7 @@ import PlanDetailScreen  from './components/PlanDetailScreen.jsx'
 import BottomNav         from './components/BottomNav.jsx'
 import CreatePlanModal   from './components/CreatePlanModal.jsx'
 import AuthScreen        from './components/AuthScreen.jsx'
-import { fetchAllData, fetchPlanDetails, fetchRatings, fetchFriendships, fetchNotifications } from './supabaseHelpers.js'
+import { fetchAllData, fetchRatings, fetchFriendships, fetchNotifications, fetchPlanDetails, fetchInvites } from './supabaseHelpers.js'
 import NotificationsModal from './components/NotificationsModal.jsx'
 import Brand from './components/Brand.jsx'
 import './App.css'
@@ -28,6 +28,7 @@ function App() {
   const [authChecked, setAuthChecked]         = useState(false)
   const [ratings, setRatings] = useState([])
   const [friendships, setFriendships] = useState([])
+  const [invites, setInvites] = useState([])
   const hasLoaded  = useRef(false)
   const loadingNow = useRef(false)
   const loadQueued = useRef(false)
@@ -54,14 +55,15 @@ function App() {
   if (isFirstLoad) { setLoading(true); setDatabaseError(null) }
 
   try {
-    const [core, loadedRatings, loadedFriendships, loadedNotifications] = await Promise.all([
-  fetchAllData(), fetchRatings(), fetchFriendships(), fetchNotifications(),
+       const [core, loadedRatings, loadedFriendships, loadedNotifications, loadedInvites] = await Promise.all([
+  fetchAllData(), fetchRatings(), fetchFriendships(), fetchNotifications(), fetchInvites(),
 ])
 setPlans(core.plans)
 setUsers(core.users)
 setRatings(loadedRatings)
 setFriendships(loadedFriendships)
 setNotifications(loadedNotifications)
+setInvites(loadedInvites)
 hasLoaded.current = true
   } catch (error) {
     console.error('Supabase load failed:', error)
@@ -127,7 +129,7 @@ useEffect(() => {
   }
 
   const channel = supabase.channel('vibe-live')
-  ;['users', 'plans', 'plan_members', 'plan_requests', 'ratings', 'friendships', 'notifications']
+  ;['users', 'plans', 'plan_members', 'plan_requests', 'ratings', 'friendships', 'notifications', 'plan_invites']
     .forEach(table => channel.on('postgres_changes', { event: '*', schema: 'public', table }, refreshCore))
   ;['itinerary_items', 'messages']
     .forEach(table => channel.on('postgres_changes', { event: '*', schema: 'public', table }, refreshDetails))
@@ -182,6 +184,7 @@ useEffect(() => {
     setShowNotifications(false)
     setViewingUserId(null)
     setDetails({})
+    setInvites([])
   }
 
   // ── Join request ───────────────────────────────────────────────────────────
@@ -203,6 +206,36 @@ useEffect(() => {
 
   const handleDeclineRequest = async (planId, userId) => {
     await supabase.from('plan_requests').delete().eq('plan_id', planId).eq('user_id', userId)
+    await loadData()
+  }
+
+    // ── Invitations ────────────────────────────────────────────────────────────
+  const handleSendInvites = async (planId, inviteeIds) => {
+    if (!inviteeIds?.length) return true
+    const { error } = await supabase
+      .from('plan_invites')
+      .upsert(
+        inviteeIds.map(id => ({ plan_id: planId, inviter_id: currentUserId, invitee_id: id })),
+        { onConflict: 'plan_id,invitee_id', ignoreDuplicates: true }
+      )
+    if (error) {
+      alert("Couldn't send invitations: " + error.message)
+      return false
+    }
+    await loadData()
+    return true
+  }
+
+  const handleRespondToInvite = async (inviteId, accept) => {
+    const { error } = await supabase.rpc('respond_to_invite', { p_invite_id: inviteId, p_accept: accept })
+    if (error) alert("Couldn't respond to the invitation: " + error.message)
+    await loadData()
+    return !error
+  }
+
+  const handleWithdrawInvite = async (inviteId) => {
+    const { error } = await supabase.from('plan_invites').delete().eq('id', inviteId)
+    if (error) { alert("Couldn't withdraw the invitation: " + error.message); return }
     await loadData()
   }
 
@@ -367,6 +400,7 @@ const handleDeleteItineraryItem = async (itemId) => {
     })
 
     // Creator automatically becomes a member
+    await handleSendInvites(newPlanId, formData.inviteeIds)
     await supabase.from('plan_members').insert({ plan_id: newPlanId, user_id: currentUserId })
 
     await loadData()
@@ -388,6 +422,12 @@ const handleDeleteItineraryItem = async (itemId) => {
     ...user,
     ratings: ratings.filter(rating => rating.host_id === user.id),
   }))
+
+    const friendUsers = friendships
+    .filter(f => f.status === 'accepted' && (f.requester_id === currentUserId || f.addressee_id === currentUserId))
+    .map(f => (f.requester_id === currentUserId ? f.addressee_id : f.requester_id))
+    .map(id => usersWithRatings.find(u => u.id === id))
+    .filter(Boolean)
 
   if (recovering) {
   return (
@@ -447,6 +487,8 @@ const handleDeleteItineraryItem = async (itemId) => {
             onOpenNotifications={() => setShowNotifications(true)}
             onCreatePlan={() => setShowCreateModal(true)}
             friendships={friendships}
+                        invites={invites}
+            onRespondToInvite={handleRespondToInvite}
           />
         }
         {screen === "myplans" &&
@@ -495,8 +537,15 @@ const handleDeleteItineraryItem = async (itemId) => {
             onDeleteItineraryItem={handleDeleteItineraryItem}
             onCancelPlan={handleCancelPlan}
             onOpenProfile={handleOpenUserProfile}
+                        friends={friendUsers}
+            invites={invites.filter(i => i.plan_id === currentPlan.id)}
+            onSendInvites={handleSendInvites}
+            onWithdrawInvite={handleWithdrawInvite}
+                        myInvite={invites.find(i => i.plan_id === currentPlan.id && i.invitee_id === currentUserId && i.status === 'pending')}
+            onRespondToInvite={handleRespondToInvite}
           />
         }
+
           {showNotifications && (
     <NotificationsModal
       notifications={notifications}
@@ -519,6 +568,7 @@ const handleDeleteItineraryItem = async (itemId) => {
         <CreatePlanModal
           onClose={() => setShowCreateModal(false)}
           onCreatePlan={handleCreatePlan}
+          friends={friendUsers}
         />
       )}
       {viewingUserId && usersWithRatings.find(u => u.id === viewingUserId) && (

@@ -7,6 +7,7 @@ import PlanCard from './PlanCard.jsx'
 import ActivityIcon from './ActivityIcon.jsx'
 import Avatar from './Avatar.jsx'
 import { recommendPlans } from '../recommend.js'
+import InvitationsSection from './InvitationsSection.jsx'
 
 
 
@@ -31,7 +32,7 @@ function Chip({ label, active, onClick }) {
   )
 }
 
-function HomeScreen({ plans, users, friendships = [], onOpenPlan, currentUserId, unreadCount, onOpenNotifications, onCreatePlan }) {
+function HomeScreen({ plans, users, friendships = [], invites = [], onRespondToInvite, onOpenPlan, currentUserId, unreadCount, onOpenNotifications, onCreatePlan }) {
   const [activeFilter, setActiveFilter]     = useState("All")
   const [maxDistance, setMaxDistance]       = useState(null)
   const [userLocation, setUserLocation]     = useState(null)
@@ -41,6 +42,15 @@ function HomeScreen({ plans, users, friendships = [], onOpenPlan, currentUserId,
   const getFirstName = () => currentUser?.name?.split(" ")[0] || "there"
   const initials = currentUser?.name?.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase() || "??"
   const getUserById = id => users.find(u => u.id === id)
+    // Pending invitations for me, for plans that still exist, haven't happened, and I'm not already in
+  const pendingInvites = invites
+    .filter(i => i.invitee_id === currentUserId && i.status === 'pending')
+    .map(invite => ({ invite, plan: plans.find(p => p.id === invite.plan_id) }))
+    .filter(({ plan }) => {
+      if (!plan || plan.memberIds.includes(currentUserId)) return false
+      const start = new Date(`${plan.date}T${plan.time || '23:59'}`)
+      return isNaN(start) || start >= new Date()
+    })
 
   const requestLocation = async () => {
     setLocationStatus("asking")
@@ -121,6 +131,7 @@ function HomeScreen({ plans, users, friendships = [], onOpenPlan, currentUserId,
         <div><h2>Good plans. Great company.</h2><p>A coffee break, a weekend out, or something spontaneous. Find your people, one plan at a time.</p></div>
         <button type="button" onClick={onCreatePlan} className="primary-button tap"><Plus size={17} />Create a plan<ArrowUpRight size={17} /></button>
       </div>
+            <InvitationsSection items={pendingInvites} getUserById={getUserById} onRespond={onRespondToInvite} onOpenPlan={onOpenPlan} />
             {showSuggestions && (
         <div className="suggestions">
           <div className="discovery-controls"><h2>For you</h2></div>

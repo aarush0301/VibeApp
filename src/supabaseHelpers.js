@@ -76,3 +76,10 @@ export async function fetchNotifications() {
     'notifications'
   )
 }
+
+export async function fetchInvites() {
+  return rows(
+    await supabase.from('plan_invites').select('*').order('created_at', { ascending: false }),
+    'invites'
+  )
+}

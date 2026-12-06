@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { T } from '../theme.js'
+import InvitePicker from './InvitePicker.jsx'
 import LocationSearchInput from './LocationSearchInput.jsx'
 
 const PLAN_TYPES = ["Party", "Trip", "Outing", "Food Run", "Sports", "Study Sesh", "Other"]
 const VIBES      = ["🎉 Party animal", "🏕️ Adventurous", "🤙 Chill", "🏃 Active", "🍕 Foodie", "🎮 Gamer", "💬 Outgoing", "🎨 Creative", "🌿 Nature lover"]
 
-function CreatePlanModal({ onClose, onCreatePlan }) {
+function CreatePlanModal({ onClose, onCreatePlan, friends = [] }) {
   const [form, setForm] = useState({
     title: "", type: "Party", location: "", date: "", time: "",
     description: "", maxMembers: "8", isPublic: true, tags: [], itineraryPermission: "creator", customType: "", longitude: null, latitude: null,
+    inviteeIds: [],
   })
   const [error, setError] = useState("")
   const sheetRef = useRef(null)
@@ -154,6 +156,13 @@ function CreatePlanModal({ onClose, onCreatePlan }) {
               </button>
             ))}
           </div>
+
+                    {friends.length > 0 && (
+            <>
+              <p style={styles.label}>Invite friends (optional)</p>
+              <InvitePicker friends={friends} selectedIds={form.inviteeIds} onChange={ids => update("inviteeIds", ids)} />
+            </>
+          )}
 
           <button onClick={handleSubmit} style={styles.submitBtn} className="tap">Create Plan</button>
         </div>
