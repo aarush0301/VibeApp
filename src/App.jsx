@@ -153,6 +153,15 @@ useEffect(() => {
     setSelectedPlanId(plan.id)
     setScreen("planDetail")
   }
+   
+  const handleOpenNotification = (n) => {
+    if (!n.plan_id) return
+    const plan = plans.find(p => p.id === n.plan_id)
+    if (!plan) { alert("This plan isn't available anymore."); return }
+    setShowNotifications(false)
+    handleOpenPlan(plan)
+  }
+
 
   const handleBack = () => {
     setSelectedPlanId(null)
@@ -552,6 +561,7 @@ const handleDeleteItineraryItem = async (itemId) => {
       users={users}
       onMarkRead={handleMarkNotificationRead}
       onMarkAllRead={handleMarkAllNotificationsRead}
+      onOpen={handleOpenNotification}
       onDelete={handleDeleteNotification}
       onClose={() => setShowNotifications(false)}
     />

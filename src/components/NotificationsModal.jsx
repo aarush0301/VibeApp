@@ -11,7 +11,7 @@ function timeAgo(ts) {
   return `${Math.floor(hrs / 24)}d ago`
 }
 
-function NotificationsModal({ notifications, users, onMarkAllRead, onMarkRead, onDelete, onClose }) {
+function NotificationsModal({ notifications, users, onMarkAllRead, onOpen, onMarkRead, onDelete, onClose }) {
   const unread = notifications.filter(n => !n.read).length
 
   return (
@@ -37,14 +37,17 @@ function NotificationsModal({ notifications, users, onMarkAllRead, onMarkRead, o
                 style={{ ...styles.item, background: n.read ? "transparent" : T.peach }}
               >
                 {!n.read && <span style={styles.dot} />}
-                <button type="button" onClick={() => !n.read && onMarkRead(n.id)} aria-label={`${n.read ? '' : 'Mark as read: '}${n.title}`} style={{ flex: 1, minWidth: 0, background: 'transparent', border: 'none', textAlign: 'left' }}>
+                  <button type="button" onClick={() => { if (!n.read) onMarkRead(n.id); onOpen(n) }} aria-label={n.plan_id ? `Open plan: ${n.title}` : `${n.read ? '' : 'Mark as read: '}${n.title}`} style={{ flex: 1, minWidth: 0, background: 'transparent', border: 'none', textAlign: 'left' }}>
                   <div style={{ fontSize: 14, fontWeight: "700", color: T.text }}>{n.title}</div>
                   {n.body && (
                     <p style={{ fontSize: 13, color: T.textSec, lineHeight: 1.5, marginTop: 4 }}>
                       {from ? `${from.name.split(" ")[0]}: ` : ""}"{n.body}"
                     </p>
                   )}
-                  <div style={{ fontSize: 11, color: T.textMut, marginTop: 6 }}>{timeAgo(n.created_at)}</div>
+                   <div style={{ fontSize: 11, color: T.textMut, marginTop: 6 }}>
+                    {timeAgo(n.created_at)}
+                    {n.plan_id && <span style={{ color: T.orange, fontWeight: "700" }}> · View plan</span>}
+                  </div>
                 </button>
                 <button
                   onClick={e => { e.stopPropagation(); onDelete(n.id) }}
