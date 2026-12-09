@@ -20,9 +20,9 @@ function PlanDetailScreen({
   onAcceptRequest, onDeclineRequest,
   onRateHost, onToggleEditor,
   onUpdateItineraryItem, onDeleteItineraryItem,
-  onCancelPlan, onOpenProfile, friends = [], invites = [], onSendInvites, onWithdrawInvite, myInvite, onRespondToInvite,
+  onCancelPlan, onOpenProfile, friends = [], invites = [], onSendInvites, onWithdrawInvite, myInvite, onRespondToInvite, initialTab,
 }) {
-  const [activeTab, setActiveTab]             = useState("info")
+  const [activeTab, setActiveTab]             = useState(["info", "itinerary", "members", "chat"].includes(initialTab) ? initialTab : "info")
   const [newItemTime, setNewItemTime]         = useState("")
   const [newItemActivity, setNewItemActivity] = useState("")
   const [newItemNote, setNewItemNote]         = useState("")
@@ -33,13 +33,16 @@ function PlanDetailScreen({
   const [editNote, setEditNote]               = useState("")
   const [chatInput, setChatInput]             = useState("")
   const [showAI, setShowAI]                   = useState(true)
-  const [showRate, setShowRate]               = useState(false)
+  const [showRate, setShowRate]               = useState(() => {
+    if (initialTab !== 'rate' || !plan.memberIds.includes(currentUserId) || plan.creatorId === currentUserId) return false
+    const host = users.find(user => user.id === plan.creatorId)
+    return !(host?.ratings || []).some(rating => rating.plan_id === plan.id && rating.rater_id === currentUserId)
+  })
   const [showCancel, setShowCancel]           = useState(false)
   const [showInvite, setShowInvite]           = useState(false)
   const [inviteSel, setInviteSel]             = useState([])
   const [sending, setSending]                 = useState(false)
   const [responding, setResponding]           = useState(false)
-
   const chatListRef = useRef(null)
   const aiToggleRef = useRef(null)
   useEffect(() => {
@@ -81,7 +84,6 @@ function PlanDetailScreen({
   const hostStats = getRatingStats(host.ratings)
   const canRate   = isMember && !isCreator
   const hasRated  = (host.ratings || []).some(r => r.plan_id === plan.id && r.rater_id === currentUserId)
-
   const canEditItinerary =
     isCreator ||
     (isMember && plan.itineraryPermission === "all") ||

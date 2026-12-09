@@ -15,7 +15,17 @@ import Brand from './components/Brand.jsx'
 import './App.css'
 import './components/ModalFrame.css'
 
+// Reads ?plan=<id>&target=<tab> from an address, used when a device notification is tapped
 
+
+function readOpenRequest(urlString) {
+  try {
+    const u = new URL(urlString, window.location.origin)
+    const planId = u.searchParams.get('plan')
+    if (planId) return { planId, target: u.searchParams.get('target') }
+  } catch { /* ignore bad addresses */ }
+  return null
+}
 function App() {
   const [screen, setScreen]                   = useState("home")
   const [selectedPlanId, setSelectedPlanId]   = useState(null)
@@ -37,6 +47,7 @@ function App() {
   const [viewingUserId, setViewingUserId] = useState(null)
   const [details, setDetails] = useState({})
   const selectedPlanRef = useRef(null)
+  const [planEntry, setPlanEntry] = useState({ nonce: 0, target: null })
   const [recovering, setRecovering] = useState(
   () => window.location.hash.includes('type=recovery')
 )
@@ -149,7 +160,8 @@ useEffect(() => {
   }
 }, [currentUserId])
 
-  const handleOpenPlan = (plan) => {
+  const handleOpenPlan = (plan, target = null) => {
+    setPlanEntry(prev => ({ nonce: prev.nonce + 1, target: typeof target === 'string' ? target : null }))
     setSelectedPlanId(plan.id)
     setScreen("planDetail")
   }
@@ -159,8 +171,36 @@ useEffect(() => {
     const plan = plans.find(p => p.id === n.plan_id)
     if (!plan) { alert("This plan isn't available anymore."); return }
     setShowNotifications(false)
-    handleOpenPlan(plan)
+    handleOpenPlan(plan, n.target)
   }
+
+    // A notification tap can arrive as the address the app was opened with...
+  const [openRequest, setOpenRequest] = useState(() => readOpenRequest(window.location.href))
+
+  // ...or as a message from the service worker when the app is already open
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return
+    const onMessage = event => {
+      if (event.data?.type !== 'open-url') return
+      const request = readOpenRequest(event.data.url)
+      if (request) setOpenRequest(request)
+    }
+    navigator.serviceWorker.addEventListener('message', onMessage)
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage)
+  }, [])
+
+  // Once the user is logged in and plans have loaded, go to the plan
+  useEffect(() => {
+    if (!openRequest || !currentUserId || loading) return
+    const timeoutId = setTimeout(() => {
+      const plan = plans.find(p => p.id === openRequest.planId)
+      if (plan) handleOpenPlan(plan, openRequest.target)
+      setOpenRequest(null)
+      window.history.replaceState({}, '', window.location.pathname)
+    }, 0)
+    return () => clearTimeout(timeoutId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRequest, currentUserId, loading, plans])
 
 
   const handleBack = () => {
@@ -529,7 +569,8 @@ const handleDeleteItineraryItem = async (itemId) => {
         }
         {screen === "planDetail" && currentPlan &&
           <PlanDetailScreen
-            key={currentPlan.id}
+            key={`${currentPlan.id}:${planEntry.nonce}`}
+            initialTab={planEntry.target}
             plan={currentPlan}
             users={usersWithRatings}
             currentUserId={currentUserId}
